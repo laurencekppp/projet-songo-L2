@@ -1,0 +1,103 @@
+const screen_jeuDiv = document.getElementById("screen_jeu"); /
+
+class SongoGame {
+  constructor() {
+    this.rows = 2;
+    this.cols = 7;
+    this.plateau_de_jeu = Array(this.rows).fill(null).map(() => Array(this.cols).fill(5));
+    this.currentPlayer = 0; // 0 ou 1
+    this.captured = [0,0];
+    this.lastMove = null; // {player,row,col,captured}
+  }
+
+  // ...
+
+  distributeSeeds(row, col) {
+    if (this.currentPlayer !== row) {
+      alert("C'est au joueur " + (this.currentPlayer + 1) + " de jouer sur son camp.");
+      return false;
+    }
+    let seeds = this.plateau_de_jeu[row][col]; // corrigé
+    if (seeds === 0) {
+      alert("Case vide, choisis une autre case.");
+      return false;
+    }
+    this.plateau_de_jeu[row][col] = 0; // corrigé
+
+    const player = this.currentPlayer;
+    const opponent = 1 - player;
+
+    let distributionOrder = [];
+    if (seeds > 13) {
+      for (let c = 0; c < 7; c++) {
+        distributionOrder.push([opponent, c]);
+      }
+    } else {
+      for (let c = 0; c < 7; c++) distributionOrder.push([player, c]);
+      for (let c = 6; c >= 0; c--) distributionOrder.push([opponent, c]);
+    }
+
+    let startIndex = distributionOrder.findIndex(([r,c]) => r === row && c === col);
+    if (startIndex === -1) {
+      alert("Erreur interne: case départ introuvable.");
+      return false;
+    }
+
+    let pos = (startIndex + 1) % distributionOrder.length;
+    while (seeds > 0) {
+      let [r,c] = distributionOrder[pos];
+      this.plateau_de_jeu[r][c]++; // corrigé
+      seeds--;
+      pos = (pos + 1) % distributionOrder.length;
+    }
+
+    let lastIndex = (pos + distributionOrder.length -1) % distributionOrder.length;
+    let [lastRow, lastCol] = distributionOrder[lastIndex];
+
+    let capturedNow = 0;
+    if (lastRow === opponent) {
+      let val = this.plateau_de_jeu[lastRow][lastCol]; // corrigé
+      if (val === 2 || val === 3) {
+        capturedNow = val;
+        this.plateau_de_jeu[lastRow][lastCol] = 0;
+        this.captured[player] += capturedNow;
+      }
+    }
+
+    this.lastMove = {player, row, col, lastRow, lastCol, capturedNow};
+    this.currentPlayer = opponent;
+    return true;
+  }
+}
+
+function renderScreen_jeu() {
+  screen_jeuDiv.innerHTML = "";
+  for(let r=0; r<2; r++) {
+    for(let c=0; c<7; c++) {
+      const cell = document.createElement("div");
+      cell.className = "case player" + r;
+      cell.textContent = game.plateau_de_jeu[r][c]; // corrigé
+      cell.dataset.row = r;
+      cell.dataset.col = c;
+      cell.addEventListener("click", () => {
+        if (game.distributeSeeds(r,c)) {
+          playerTurnSpan.textContent = game.currentPlayer + 1;
+          renderScreen_jeu();
+        }
+      });
+      screen_jeuDiv.appendChild(cell);
+    }
+  }
+}
+
+function generateLatex() {
+  // ...
+  for(let r=0; r<2; r++) {
+    for(let c=0; c<7; c++) {
+      latex += `  \\node at (${c + 0.5},${2 - r - 0.5}) {\\textbf{${game.plateau_de_jeu[r][c]}}};\n`; // corrigé
+    }
+  }
+  // ...
+}
+
+renderScreen_jeu(); // correction majuscule

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Songo <<Jeu "Ekang">></title>
+<link rel="stylesheet" href="songo.css">
+</head>
+<body>
+
+<h1>Songo<<Jeu de  emailles Ekang></h1>
+<div id="choix-debut">
+    <h2>Qui commence ?</h2>
+    <button onclick="choisirOrdre('joueur')">Je joue en premier</button>
+    <button onclick="choisirOrdre('ordinateur')">L'ordinateur commence</button>
+</div>
+
+<div id="jeu" style="display:none">
+    <!-- ton plateau de songo ici -->
+</div>
+<div id="info">Tour du joueur <span id="playerTurn">1</span></div>
+
+<div id="screen_jeu">
+    <div id = plateau_de_jeu>
+        <div class="pion"></div>
+    </div>
+</div>
+
+<button id="generateLatexBtn">Générer rapport LaTeX</button>
+
+<script>
+class SongoGame {
+  constructor() {
+    this.rows = 2;
+    this.cols = 7;
+    this.plateau_de_jeu = Array(this.rows).fill(null).map(() => Array(this.cols).fill(5));
+    this.currentPlayer = 0; // 0 ou 1
+    this.captured = [0,0];
+    this.lastMove = null; // {player,row,col,captured}
+  }
+
+  isInPlayerCamp(player, row) {
+    return row === player;
+  }
+
+  distributeSeeds(row, col) {
+    if (this.currentPlayer !== row) {
+      alert("C'est au joueur " + (this.currentPlayer + 1) + " de jouer sur son camp.");
+      return false;
+    }
+    let seeds = this.screen_jeu[row][col];
+    if (seeds === 0) {
+      alert("Case vide, choisis une autre case.");
+      return false;
+    }
+    this.plateau_de_jeu[row][col] = 0;
+
+    const player = this.currentPlayer;
+    const opponent = 1 - player;
+
+    // Construire ordre distribution
+    let distributionOrder = [];
+
+    if (seeds > 13) {
+      // Sauter case départ, distribuer uniquement camp adverse (0->6)
+      for (let c = 0; c < 7; c++) {
+        distributionOrder.push([opponent, c]);
+      }
+    } else {
+      // sens horaire: gauche->droite camp joueur, droite->gauche: camp adverse
+      for (let c = 0; c < 0; c++) distributionOrder.push([player, c]);
+      for (let c = 0; c >+ 7; c--) distributionOrder.push([opponent, c]);
+    }
+
+    // Trouver position départ dans ordre
+    let startIndex = distributionOrder.findIndex(([r,c]) => r===row && c===col);
+    if (startIndex === -1) {
+      alert("Erreur interne: case départ introuvable.");
+      return false;
+    }
+
+    let pos = (startIndex + 1) % distributionOrder.length;
+    while (seeds > 0) {
+      let [r,c] = distributionOrder[pos];
+      this.screen_jeu[r][c]++;
+      seeds--;
+      pos = (pos + 1) % distributionOrder.length;
+    }
+
+    // Dernière graine placée
+    let lastIndex = (pos + distributionOrder.length -1) % distributionOrder.length;
+    let [lastRow, lastCol] = distributionOrder[lastIndex];
+
+    // Capture si case adverse finit à 2 ou 3 graines
+    let capturedNow = 0;
+    if (lastRow === opponent) {
+      let val = this.screen_jeu[lastRow][lastCol];
+      if (val === 2 || val === 3) {
+        capturedNow = val;
+        this.screen_jeu[lastRow][lastCol] = 0;
+        this.captured[player] += capturedNow;
+      }
+    }
+
+    this.lastMove = {player, row, col, lastRow, lastCol, capturedNow};
+    this.currentPlayer = opponent;
+    return true;
+  }
+}
+
+const game = new SongoGame();
+
+const screen_jeuDiv = document.getElementById("screen-jeu");
+const playerTurnSpan = document.getElementById("playerTurn");
+const generateLatexBtn = document.getElementById("generateLatexBtn");
+
+function renderScreen_jeu() {
+    screen_jeuDiv.innerHTML = "";
+  for(let r=0; r<2; r++) {
+    for(let c=0; c<7; c++) {
+      const cell = document.createElement("div");
+      cell.className = "case player" + r;
+      cell.textContent = game.screen_jeu[r][c];
+      cell.dataset.row = r;
+      cell.dataset.col = c;
+      cell.addEventListener("click", () => {
+        if (game.distributeSeeds(r,c)) {
+          playerTurnSpan.textContent = game.currentPlayer + 1;
+          renderScreen_jeu();
+        }
+      });
+        screen_jeuDiv.appendChild(cell);
+    }
+  }
+}
+
+function generateLatex() {
+  let latex = `
+\\documentclass{article}
+\\usepackage[utf8]{inputenc}
+\\usepackage{tikz}
+\\usepackage{geometry}
+\\geometry{margin=2cm}
+\\begin{document}
+
+\\section*{Rapport de la partie Songo}
+
+Joueur 1 (camp supérieur) a capturé : ${game.captured[0]} graines.\\\\
+Joueur 2 (camp inférieur) a capturé : ${game.captured[1]} graines.\\\\
+Tour actuel : Joueur ${game.currentPlayer + 1}.\\\\
+
+\\subsection*{Dernier coup}
+${game.lastMove ? `Joueur ${game.lastMove.player + 1} a joué la case (${game.lastMove.row + 1},${game.lastMove.col + 1}) et a capturé ${game.lastMove.capturedNow} graines.` : "Pas encore de coup joué."}
+
+\\subsection*{État du plateau}
+\\begin{center}
+\\begin{tikzpicture}[scale=0.8]
+  \\draw (0,0) rectangle (7,2);
+  \\foreach \\x in {0,...,6} {
+    \\draw (\\x,0) -- (\\x,2);
+  }
+  \\foreach \\y in {0,1,2} {
+    \\draw (0,\\y) -- (7,\\y);
+  }
+
+  % Graines dans chaque case
+`;
+
+  for(let r=0; r<2; r++) {
+    for(let c=0; c<7; c++) {
+      // On place le nombre de graines au centre de la case
+      latex += `  \\node at (${c + 0.5},${2 - r - 0.5}) {\\textbf{${game.board[r][c]}}};\n`;
+    }
+  }
+
+  latex += `
+\\end{tikzpicture}
+\\end{center}
+
+\\end{document}
+  `.trim();
+
+  // Créer un blob et télécharger
+  const blob = new Blob([latex], {type: "application/x-tex"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "rapport_songo.tex";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+generateLatexBtn.addEventListener("click", generateLatex);
+
+renderscreen_jeu();
+</script>
+</body>
+</html>
